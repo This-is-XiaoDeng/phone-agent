@@ -32,17 +32,17 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "tap",
-            "description": "点击屏幕上的指定坐标位置。请根据截图分析 UI 元素位置，给出准确的坐标。",
+            "description": "点击屏幕上的指定位置。使用百分比坐标（0-100），(0,0) 为左上角，(100,100) 为右下角。",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "x": {
-                        "type": "integer",
-                        "description": "X 坐标（像素）"
+                        "type": "number",
+                        "description": "X 坐标百分比（0-100），0 为最左，100 为最右"
                     },
                     "y": {
-                        "type": "integer",
-                        "description": "Y 坐标（像素）"
+                        "type": "number",
+                        "description": "Y 坐标百分比（0-100），0 为最上，100 为最下"
                     }
                 },
                 "required": ["x", "y"]
@@ -53,25 +53,25 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "swipe",
-            "description": "在屏幕上滑动，从起始坐标滑动到结束坐标",
+            "description": "在屏幕上滑动，从起始位置滑动到结束位置。使用百分比坐标（0-100）。",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "x1": {
-                        "type": "integer",
-                        "description": "起始 X 坐标"
+                        "type": "number",
+                        "description": "起始 X 坐标百分比（0-100）"
                     },
                     "y1": {
-                        "type": "integer",
-                        "description": "起始 Y 坐标"
+                        "type": "number",
+                        "description": "起始 Y 坐标百分比（0-100）"
                     },
                     "x2": {
-                        "type": "integer",
-                        "description": "结束 X 坐标"
+                        "type": "number",
+                        "description": "结束 X 坐标百分比（0-100）"
                     },
                     "y2": {
-                        "type": "integer",
-                        "description": "结束 Y 坐标"
+                        "type": "number",
+                        "description": "结束 Y 坐标百分比（0-100）"
                     },
                     "duration_ms": {
                         "type": "integer",
@@ -208,6 +208,7 @@ class ToolExecutor:
         """
         self.adb = adb
         self.agent = agent
+        self._screen_size: tuple[int, int] | None = None
         self._handlers: dict[str, Callable[..., Any]] = {
             "launch": self._handle_launch,
             "tap": self._handle_tap,
@@ -247,15 +248,31 @@ class ToolExecutor:
         self.adb.launch_app(package_name)
         return f"已启动应用: {package_name}"
     
-    def _handle_tap(self, x: int, y: int) -> str:
-        """点击屏幕"""
-        self.adb.tap(x, y)
-        return f"已点击坐标: ({x}, {y})"
+    def _get_screen_size(self) -> tuple[int, int]:
+        """获取屏幕尺寸（带缓存）"""
+        if self._screen_size is None:
+            self._screen_size = self.adb.get_screen_size()
+        return self._screen_size
     
-    def _handle_swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 300) -> str:
-        """滑动屏幕"""
-        self.adb.swipe(x1, y1, x2, y2, duration_ms)
-        return f"已滑动: ({x1}, {y1}) -> ({x2}, {y2})"
+    def _pct_to_px(self, x_pct: float, y_pct: float) -> tuple[int, int]:
+        """将百分比坐标转换为像素坐标"""
+        width, height = self._get_screen_size()
+        px = int(x_pct / 100.0 * width)
+        py = int(y_pct / 100.0 * height)
+        return px, py
+    
+    def _handle_tap(self, x: float, y: float) -> str:
+        """点击屏幕（百分比坐标）"""
+        px, py = self._pct_to_px(x, y)
+        self.adb.tap(px, py)
+        return f"已点击位置: ({x}%, {y}%) -> 像素 ({px}, {py})"
+    
+    def _handle_swipe(self, x1: float, y1: float, x2: float, y2: float, duration_ms: int = 300) -> str:
+        """滑动屏幕（百分比坐标）"""
+        px1, py1 = self._pct_to_px(x1, y1)
+        px2, py2 = self._pct_to_px(x2, y2)
+        self.adb.swipe(px1, py1, px2, py2, duration_ms)
+        return f"已滑动: ({x1}%, {y1}%) -> ({x2}%, {y2}%) [像素: ({px1},{py1})->({px2},{py2})]"
     
     def _handle_input_text(self, text: str) -> str:
         """输入文本"""
