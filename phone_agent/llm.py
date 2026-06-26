@@ -9,48 +9,7 @@ from openai import OpenAI
 from openai.types.chat import ChatCompletionMessage
 
 
-# 最大保留消息数量
-MAX_MESSAGES = 7
-
-
-class LLMAgent:
-    """LLM Agent，管理与 OpenAI API 的通信"""
-    
-    def __init__(self, task: str):
-        """
-        初始化 LLM Agent
-        
-        Args:
-            task: 用户任务描述
-        """
-        self.task = task
-        self.todo = ""
-        self.messages: list[dict[str, Any]] = []
-        
-        # 初始化 OpenAI 客户端
-        api_key = os.getenv("OPENAI_API_KEY")
-        api_base = os.getenv("OPENAI_API_BASE")
-        
-        if not api_key:
-            raise ValueError("未设置 OPENAI_API_KEY 环境变量")
-        
-        self.client = OpenAI(
-            api_key=api_key,
-            base_url=api_base if api_base else None
-        )
-        self.model = os.getenv("OPENAI_MODEL", "gpt-4o")
-    
-    def get_system_prompt(self) -> str:
-        """
-        生成系统提示词
-        
-        Returns:
-            包含任务和待办事项的系统提示词
-        """
-        base_prompt = f"""你是一个手机自动化助手，通过分析屏幕截图来帮助用户完成任务。
-
-## 当前任务
-{self.task}
+SYSTEM_PROMPT = """你是一个手机自动化助手，通过分析屏幕截图来帮助用户完成任务。
 
 ## 重要：坐标必须使用百分比！
 所有涉及屏幕坐标的操作（tap、swipe）**必须使用百分比坐标（0-100）**，**绝对不要使用像素坐标**。
@@ -74,15 +33,13 @@ class LLMAgent:
 - home: 按下 Home 键
 - wait: 等待指定秒数
 - ask_input: 向用户询问信息
-- set_todo: 设置待办事项以跟踪进度
 - complete: 标记任务完成并汇报
 
 ## 操作指南
 1. 仔细分析截图中的 UI 元素和布局
 2. 根据当前屏幕状态决定下一步操作
 3. 每次只执行一个操作
-4. 使用 set_todo 来记录当前进度和计划
-5. 完成任务后使用 complete 工具汇报
+4. 完成任务后使用 complete 工具汇报
 
 ## 常用应用包名
 - 明日方舟: com.hypergryph.arknights
@@ -91,19 +48,28 @@ class LLMAgent:
 - 相机: com.android.camera
 """
         
-        if self.todo:
-            base_prompt += f"\n## 当前待办事项\n{self.todo}\n"
+        # 初始化 OpenAI 客户端
+        api_key = os.getenv("OPENAI_API_KEY")
+        api_base = os.getenv("OPENAI_API_BASE")
         
-        return base_prompt
+        if not api_key:
+            raise ValueError("未设置 OPENAI_API_KEY 环境变量")
+        
+        self.client = OpenAI(
+            api_key=api_key,
+            base_url=api_base if api_base else None
+        )
+        self.model = os.getenv("OPENAI_MODEL", "gpt-4o")
     
-    def set_todo(self, todo: str) -> None:
+    def get_system_prompt(self) -> str:
         """
-        设置待办事项
+        生成系统提示词
         
-        Args:
-            todo: 待办事项内容
+        Returns:
+            包含任务信息的系统提示词
         """
-        self.todo = todo
+        return f"{SYSTEM_PROMPT}\n\n## 当前任务\n{self.task}"
+
     
     def add_screenshot(self, image_bytes: bytes) -> None:
         """
@@ -132,7 +98,6 @@ class LLMAgent:
         }
         
         self.messages.append(message)
-        self._trim_messages()
     
     def add_tool_result(self, tool_call_id: str, result: dict[str, Any]) -> None:
         """
@@ -147,7 +112,6 @@ class LLMAgent:
             "tool_call_id": tool_call_id,
             "content": json.dumps(result, ensure_ascii=False)
         })
-        self._trim_messages()
     
     def add_assistant_message(self, message: ChatCompletionMessage) -> None:
         """
@@ -175,12 +139,6 @@ class LLMAgent:
             ]
         
         self.messages.append(msg_dict)
-        self._trim_messages()
-    
-    def _trim_messages(self) -> None:
-        """保持消息数量不超过最大限制"""
-        while len(self.messages) > MAX_MESSAGES:
-            self.messages.pop(0)
     
     def get_next_action(self, tools: list[dict[str, Any]]) -> ChatCompletionMessage:
         """

@@ -161,23 +161,6 @@ TOOLS = [
     {
         "type": "function",
         "function": {
-            "name": "set_todo",
-            "description": "设置或更新待办事项提示，用于跟踪当前任务进度和下一步计划",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "todo": {
-                        "type": "string",
-                        "description": "待办事项内容，描述当前进度和接下来要做的事情"
-                    }
-                },
-                "required": ["todo"]
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
             "name": "complete",
             "description": "标记任务完成并向用户汇报结果。只有在确认任务已完全完成时才调用此工具。",
             "parameters": {
@@ -218,7 +201,6 @@ class ToolExecutor:
             "home": self._handle_home,
             "wait": self._handle_wait,
             "ask_input": self._handle_ask_input,
-            "set_todo": self._handle_set_todo,
             "complete": self._handle_complete,
         }
     
@@ -299,11 +281,6 @@ class ToolExecutor:
         print(f"\n[Agent 询问]: {prompt}")
         user_input = input("请输入: ")
         return f"用户输入: {user_input}"
-    
-    def _handle_set_todo(self, todo: str) -> str:
-        """设置待办事项"""
-        self.agent.set_todo(todo)
-        return f"已设置待办事项: {todo}"
     
     def _handle_complete(self, message: str) -> str:
         """完成任务"""
